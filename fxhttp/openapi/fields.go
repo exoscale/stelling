@@ -47,7 +47,7 @@ func collectFields(err error, in, name string, fields *[]apierror.Field) {
 				path = append(path, property)
 			}
 		}
-		*fields = append(*fields, field(in, fieldName(name, path), schemaCode(e.SchemaField)))
+		*fields = append(*fields, apierror.FIn(in, fieldName(name, path), schemaCode(e.SchemaField)))
 		return
 	}
 
@@ -57,14 +57,7 @@ func collectFields(err error, in, name string, fields *[]apierror.Field) {
 	} else if errors.Is(err, openapi3filter.ErrInvalidRequired) || errors.Is(err, openapi3filter.ErrInvalidEmptyValue) {
 		code = apierror.CodeRequired
 	}
-	*fields = append(*fields, field(in, name, code))
-}
-
-func field(in, name string, code apierror.Code) apierror.Field {
-	if in == "" {
-		return apierror.F(name, code)
-	}
-	return apierror.FIn(in, name, code)
+	*fields = append(*fields, apierror.FIn(in, name, code))
 }
 
 // fieldName joins the name of a parameter and the path of a value inside it, eg rules[0].action

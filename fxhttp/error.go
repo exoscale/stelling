@@ -39,52 +39,38 @@ func (e *Error) Unwrap() error {
 	return e.Cause
 }
 
+type problem struct {
+	Type     string          `json:"type"`
+	Title    string          `json:"title"`
+	Status   int             `json:"status"`
+	Detail   string          `json:"detail,omitempty"`
+	Instance string          `json:"instance,omitempty"`
+	Errors   json.RawMessage `json:"errors,omitempty"`
+}
+
 func (e Error) MarshalJSON() ([]byte, error) {
 	d := e.withDefaults()
-	members := map[string]any{"type": d.Type, "title": d.Title, "status": d.Status}
-	if d.Detail != "" {
-		members["detail"] = d.Detail
-	}
-	if d.Instance != "" {
-		members["instance"] = d.Instance
-	}
+	p := problem{Type: d.Type, Title: d.Title, Status: d.Status, Detail: d.Detail, Instance: d.Instance}
 	if len(d.Errors) > 0 {
-		members["errors"] = d.Errors
+		var err error
+		if p.Errors, err = json.Marshal(d.Errors); err != nil {
+			return nil, err
+		}
 	}
-	return json.Marshal(members)
+	return json.Marshal(p)
 }
 
 func (e *Error) UnmarshalJSON(data []byte) error {
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(data, &members); err != nil {
+	var p problem
+	if err := json.Unmarshal(data, &p); err != nil {
 		return err
 	}
-	parsed := Error{}
-	for k, v := range members {
-		var err error
-		switch k {
-		case "type":
-			err = json.Unmarshal(v, &parsed.Type)
-		case "title":
-			err = json.Unmarshal(v, &parsed.Title)
-		case "status":
-			err = json.Unmarshal(v, &parsed.Status)
-		case "detail":
-			err = json.Unmarshal(v, &parsed.Detail)
-		case "instance":
-			err = json.Unmarshal(v, &parsed.Instance)
-		case "errors":
-			// Services which do not use this format yet send other shapes, which are left out
-			var fields []apierror.Field
-			if json.Unmarshal(v, &fields) == nil && !slices.ContainsFunc(fields, func(f apierror.Field) bool { return f.Code == "" }) {
-				parsed.Errors = fields
-			}
-		}
-		if err != nil {
-			return fmt.Errorf("invalid error member %q: %w", k, err)
-		}
+	*e = Error{Type: p.Type, Title: p.Title, Status: p.Status, Detail: p.Detail, Instance: p.Instance}
+	// Services which do not use this format yet send errors: [{in, path, message}], which are left out
+	var fields []apierror.Field
+	if json.Unmarshal(p.Errors, &fields) == nil && !slices.ContainsFunc(fields, func(f apierror.Field) bool { return f.Code == "" }) {
+		e.Errors = fields
 	}
-	*e = parsed
 	return nil
 }
 
@@ -111,27 +97,20 @@ func (e *Error) withDefaults() *Error {
 	return &d
 }
 
-// ErrorFromAPIError converts p into its error response, with the status of its type
 func ErrorFromAPIError(p *apierror.Error) *Error {
-	t := p.Type
-	if t == nil {
-		t = apierror.TypeOf(nil)
-	}
+	t := apierror.TypeOf(p)
 	return &Error{Status: t.Status(), Type: t.ID(), Title: t.Title, Detail: p.Detail, Errors: p.Fields, Cause: p}
 }
 
-// errorFrom converts any error into an *Error
-// If err is an *Error, it is returned with its defaults applied. A wrapped one is not: it is the response of another
-// service, which must not be forwarded as is
-// If err wraps an *apierror.Error, it is converted with the status of its type
-// Any other error results in a 500 without detail: its message can reveal internals, so it is only kept as the Cause
 func errorFrom(err error) *Error {
+	// A wrapped *Error is the response of another service, which must not be forwarded as is
 	if e, ok := err.(*Error); ok {
 		return e.withDefaults()
 	}
 	if p := apierror.From(err); p != nil {
 		return ErrorFromAPIError(p)
 	}
+	// Its message can reveal internals, so it is only kept as the cause
 	return (&Error{Status: http.StatusInternalServerError, Cause: err}).withDefaults()
 }
 
@@ -143,11 +122,11 @@ func errorFrom(err error) *Error {
 // The written error is recorded on the request, see ContextWithErrorRecorder
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	e := errorFrom(err)
-	if r != nil {
-		if e.Instance == "" {
-			e.Instance = RequestIDFromContext(r.Context())
-		}
-		recordError(r.Context(), e)
+	if e.Instance == "" {
+		e.Instance = RequestIDFromContext(r.Context())
+	}
+	if rec, ok := r.Context().Value(errorRecorderCtxKey).(*errorRecorder); ok {
+		rec.err = e
 	}
 
 	body, _ := json.Marshal(e) // its members are strings, numbers and field errors, which always marshal
@@ -166,22 +145,13 @@ type errorRecorder struct {
 	err *Error
 }
 
-// ContextWithErrorRecorder returns a context in which the error response of a request can be recorded
-// Observability middleware use it to report on the error after the request was handled
-// If ctx already contains a recorder, it is returned as is
+// ContextWithErrorRecorder returns a context in which WriteError records the error response of the request, for the
+// observability middleware. Each of them calls it, so an existing recorder is kept
 func ContextWithErrorRecorder(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(errorRecorderCtxKey).(*errorRecorder); ok {
 		return ctx
 	}
 	return context.WithValue(ctx, errorRecorderCtxKey, &errorRecorder{})
-}
-
-// recordError records e as the error response of the current request
-// It is a no-op when ctx was not prepared with ContextWithErrorRecorder
-func recordError(ctx context.Context, e *Error) {
-	if rec, ok := ctx.Value(errorRecorderCtxKey).(*errorRecorder); ok && e != nil {
-		rec.err = e.withDefaults()
-	}
 }
 
 func RecordedError(ctx context.Context) *Error {

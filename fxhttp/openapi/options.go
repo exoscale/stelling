@@ -44,10 +44,6 @@ func WithContractViolationHandler(h func(r *http.Request, operationID string, e 
 	}
 }
 
-func (o *options) catalog() (*errorCatalog, error) {
-	return newErrorCatalog(o.errorTypes)
-}
-
 func newOptions(opts []Option) *options {
 	o := &options{requestErrorHandler: writeBadRequest}
 	for _, opt := range opts {
@@ -59,6 +55,5 @@ func newOptions(opts []Option) *options {
 // writeBadRequest writes err as an invalid-request error, with a field error per problem. The message of err is only
 // kept as the cause: it can quote the values the client sent
 func writeBadRequest(w http.ResponseWriter, r *http.Request, err error) {
-	fields := RequestFields(err)
-	fxhttp.WriteError(w, r, apierror.InvalidRequest.WithFields(fields[0], fields[1:]...).WithCause(err))
+	fxhttp.WriteError(w, r, apierror.InvalidRequest.WithFields(RequestFields(err)...).WithCause(err))
 }

@@ -26,7 +26,6 @@ func NewTransport(tlsConf *tls.Config) *http.Transport {
 	return t
 }
 
-// WrapTransport wraps rt with the given middleware
 func WrapTransport(rt http.RoundTripper, middleware []*ClientMiddleware) http.RoundTripper {
 	middleware = slices.DeleteFunc(slices.Clone(middleware), func(m *ClientMiddleware) bool { return m == nil })
 	slices.SortFunc(middleware, func(a, b *ClientMiddleware) int { return b.Weight - a.Weight })
@@ -36,7 +35,6 @@ func WrapTransport(rt http.RoundTripper, middleware []*ClientMiddleware) http.Ro
 	return rt
 }
 
-// maxErrorBodySize bounds how much of an error response body is read
 const maxErrorBodySize = 64 << 10
 
 // ErrorFromResponse returns the error response of resp, or nil if resp is not an error (status < 400)

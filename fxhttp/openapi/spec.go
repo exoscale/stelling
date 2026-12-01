@@ -19,7 +19,7 @@ type Spec struct {
 
 // LoadSpec loads the OpenAPI specification in data
 // External references are resolved from refs, which maps a path suffix to the content of the referenced file,
-// eg: {"publicapi/api.yaml": publicSpec} for `$ref: '../publicapi/api.yaml#/components/schemas/error-response'`
+// eg: {"publicapi/api.yaml": publicSpec} for `$ref: '../publicapi/api.yaml#/components/schemas/key-rotation-config'`
 // This allows loading specifications embedded in the binary, without access to the filesystem
 func LoadSpec(data []byte, refs map[string][]byte) (*Spec, error) {
 	s := &Spec{data: data, refs: refs}
@@ -58,7 +58,6 @@ func (s *Spec) Document() *openapi3.T {
 
 // selfContainedDocument returns a fresh copy of the document in which every external reference is inlined
 func (s *Spec) selfContainedDocument() (*openapi3.T, error) {
-	// Internalizing modifies the document, so we work on a fresh copy
 	doc, err := s.load()
 	if err != nil {
 		return nil, err

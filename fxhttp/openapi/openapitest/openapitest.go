@@ -32,27 +32,15 @@ func ErrorResponseSchema(op *openapi3.Operation) *openapi3.SchemaRef {
 	return media.Schema
 }
 
-// AssertErrorResponses asserts that doc describes the error responses written by the openapi package:
-//   - every operation taking parameters or a request body declares a 400 response with the error response schema,
-//     because the request can fail validation before reaching the handler
-//   - every sample, serialized as fxhttp.Error does on the wire, validates against the declared schemas
-//
-// Pass samples with the extensions your service uses, to assert the schema describes them
-func AssertErrorResponses(tb testing.TB, doc *openapi3.T, samples ...*fxhttp.Error) {
+// AssertErrorResponses asserts that every operation of doc taking parameters or a request body declares a 400
+// response with the Problem schema, because the request can fail validation before reaching the handler
+func AssertErrorResponses(tb testing.TB, doc *openapi3.T) {
 	tb.Helper()
 
-	if len(samples) == 0 {
-		samples = []*fxhttp.Error{{Status: http.StatusBadRequest, Instance: "req-1", Errors: []apierror.Field{apierror.F("name", apierror.CodeRequired)}}}
-	}
-
-	bodies := make([]any, 0, len(samples))
-	for _, sample := range samples {
-		data, err := json.Marshal(sample)
-		require.NoError(tb, err)
-		var body any
-		require.NoError(tb, json.Unmarshal(data, &body))
-		bodies = append(bodies, body)
-	}
+	data, err := json.Marshal(&fxhttp.Error{Status: http.StatusBadRequest, Instance: "req-1", Errors: []apierror.Field{apierror.F("name", apierror.CodeRequired)}})
+	require.NoError(tb, err)
+	var body any
+	require.NoError(tb, json.Unmarshal(data, &body))
 
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
@@ -63,9 +51,7 @@ func AssertErrorResponses(tb testing.TB, doc *openapi3.T, samples ...*fxhttp.Err
 				}
 				continue
 			}
-			for _, body := range bodies {
-				require.NoError(tb, schema.Value.VisitJSON(body), "%s %s (%s): error response does not match the %s schema: %v", method, path, op.OperationID, problemSchemaName, body)
-			}
+			require.NoError(tb, schema.Value.VisitJSON(body), "%s %s (%s): error response does not match the %s schema: %v", method, path, op.OperationID, problemSchemaName, body)
 		}
 	}
 }

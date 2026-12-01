@@ -54,7 +54,6 @@ func (s *Surface) basePath() string {
 	return strings.TrimSuffix(s.BasePath, "/")
 }
 
-// SpecPath returns the path at which the specification of the surface is served
 func (s *Surface) specPath() string {
 	return s.basePath() + "/openapi.yaml"
 }

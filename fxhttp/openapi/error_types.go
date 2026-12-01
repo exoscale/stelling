@@ -29,44 +29,25 @@ const ErrorsExtension = "x-errors"
 // shared and its own, and the codes of the field errors. public-api checks it against its table
 const ProblemsExtension = "x-problems"
 
-// The names of the schemas describing fxhttp.Error and its field errors in the rendered specification
 const (
 	problemSchemaName    = "Problem"
 	fieldErrorSchemaName = "ProblemFieldError"
 )
 
-// documentedErrorType is an error type with the http status of its responses
-type documentedErrorType struct {
-	Slug        string
-	Type        string
-	Status      int
-	Title       string
-	Description string
-	// Parent is the slug of the shared type a service type refines
-	Parent string
-}
-
-// declaredErrorType is an error type declared by an operation
 type declaredErrorType struct {
-	documentedErrorType
-	description string
+	typ         *apierror.Type
+	description string // of the operation, from x-errors
 }
 
-type errorCatalog struct {
-	types map[string]documentedErrorType
-}
+type errorCatalog map[string]*apierror.Type
 
-func newErrorCatalog(types []*apierror.Type) (*errorCatalog, error) {
+func newErrorCatalog(types []*apierror.Type) (errorCatalog, error) {
 	if err := apierror.Validate(types...); err != nil {
 		return nil, err
 	}
-	c := &errorCatalog{types: map[string]documentedErrorType{}}
+	c := errorCatalog{}
 	for _, t := range append(apierror.SharedTypes(), types...) {
-		p := documentedErrorType{Slug: t.Slug, Type: t.ID(), Status: t.Status(), Title: t.Title, Description: t.Description}
-		if t.Parent != nil {
-			p.Parent = t.Parent.Slug()
-		}
-		c.types[t.Slug] = p
+		c[t.Slug] = t
 	}
 	return c, nil
 }
@@ -76,7 +57,7 @@ func takesInput(item *openapi3.PathItem, op *openapi3.Operation) bool {
 }
 
 // declared returns the error types declared by op, and whether op uses x-errors at all
-func (c *errorCatalog) declared(item *openapi3.PathItem, op *openapi3.Operation) ([]declaredErrorType, bool, error) {
+func (c errorCatalog) declared(item *openapi3.PathItem, op *openapi3.Operation) ([]declaredErrorType, bool, error) {
 	raw, ok := op.Extensions[ErrorsExtension]
 	if !ok {
 		return nil, false, nil
@@ -89,7 +70,7 @@ func (c *errorCatalog) declared(item *openapi3.PathItem, op *openapi3.Operation)
 	var declared []declaredErrorType
 	seen := map[string]bool{}
 	add := func(slug, description string) error {
-		t, ok := c.types[slug]
+		t, ok := c[slug]
 		if !ok {
 			return fmt.Errorf("unknown error type %q", slug)
 		}
@@ -100,7 +81,7 @@ func (c *errorCatalog) declared(item *openapi3.PathItem, op *openapi3.Operation)
 		if description == "" {
 			description = t.Description
 		}
-		declared = append(declared, declaredErrorType{documentedErrorType: t, description: description})
+		declared = append(declared, declaredErrorType{typ: t, description: description})
 		return nil
 	}
 
@@ -129,25 +110,28 @@ func (c *errorCatalog) declared(item *openapi3.PathItem, op *openapi3.Operation)
 	return declared, true, nil
 }
 
-// validate asserts every error type referenced in doc is registered
-func (c *errorCatalog) validate(doc *openapi3.T) error {
+func (c errorCatalog) declaredByOperation(doc *openapi3.T) (map[*openapi3.Operation][]declaredErrorType, error) {
+	declared := map[*openapi3.Operation][]declaredErrorType{}
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
-			if _, _, err := c.declared(item, op); err != nil {
-				return fmt.Errorf("%s %s (%s): %w", method, path, op.OperationID, err)
+			types, ok, err := c.declared(item, op)
+			if err != nil {
+				return nil, fmt.Errorf("%s %s (%s): %w", method, path, op.OperationID, err)
+			}
+			if ok {
+				declared[op] = types
 			}
 		}
 	}
-	return nil
+	return declared, nil
 }
 
-// problems returns the x-problems member: every error type of the catalog, and the codes of the field errors
-func (c *errorCatalog) problems() map[string]any {
-	types := make(map[string]any, len(c.types))
-	for slug, t := range c.types {
-		entry := map[string]any{"status": t.Status, "title": t.Title}
-		if t.Parent != "" {
-			entry["parent"] = t.Parent
+func (c errorCatalog) problems() map[string]any {
+	types := make(map[string]any, len(c))
+	for slug, t := range c {
+		entry := map[string]any{"status": t.Status(), "title": t.Title}
+		if t.Parent != nil {
+			entry["parent"] = t.Parent.Slug()
 		}
 		if t.Description != "" {
 			entry["description"] = t.Description
@@ -161,7 +145,6 @@ func (c *errorCatalog) problems() map[string]any {
 	return map[string]any{"types": types, "codes": codes}
 }
 
-// problemSchemas describe fxhttp.Error and its field errors, the same for every service
 func problemSchemas() (problem, fieldError *openapi3.Schema) {
 	fieldError = openapi3.NewObjectSchema()
 	fieldError.Description = "A problem with one field of the request."
@@ -198,7 +181,7 @@ func describe(s *openapi3.Schema, description string) *openapi3.Schema {
 
 // renderErrorResponses replaces x-errors by the error responses of each operation, described by the Problem schema
 // generated from fxhttp.Error, and lists the error types of the service in x-problems
-func renderErrorResponses(doc *openapi3.T, catalog *errorCatalog) error {
+func renderErrorResponses(doc *openapi3.T, catalog errorCatalog) error {
 	usesErrors := false
 	for _, item := range doc.Paths.Map() {
 		for _, op := range item.Operations() {
@@ -241,7 +224,7 @@ func renderErrorResponses(doc *openapi3.T, catalog *errorCatalog) error {
 
 			byStatus := map[int][]declaredErrorType{}
 			for _, p := range declared {
-				byStatus[p.Status] = append(byStatus[p.Status], p)
+				byStatus[p.typ.Status()] = append(byStatus[p.typ.Status()], p)
 			}
 			for _, status := range slices.Sorted(maps.Keys(byStatus)) {
 				code := strconv.Itoa(status)
@@ -256,19 +239,19 @@ func renderErrorResponses(doc *openapi3.T, catalog *errorCatalog) error {
 }
 
 func errorResponse(declared []declaredErrorType, schema *openapi3.SchemaRef) *openapi3.Response {
-	slices.SortFunc(declared, func(a, b declaredErrorType) int { return cmp.Compare(a.Type, b.Type) })
+	slices.SortFunc(declared, func(a, b declaredErrorType) int { return cmp.Compare(a.typ.ID(), b.typ.ID()) })
 
 	lines := make([]string, 0, len(declared))
 	examples := openapi3.Examples{}
 	for _, p := range declared {
-		line := fmt.Sprintf("- `%s` (%s)", p.Type, p.Title)
+		line := fmt.Sprintf("- `%s` (%s)", p.typ.ID(), p.typ.Title)
 		if p.description != "" {
 			line += ": " + p.description
 		}
 		lines = append(lines, line)
-		examples[p.Slug] = &openapi3.ExampleRef{Value: &openapi3.Example{
-			Summary: p.Title,
-			Value:   map[string]any{"type": p.Type, "title": p.Title, "status": p.Status},
+		examples[p.typ.Slug] = &openapi3.ExampleRef{Value: &openapi3.Example{
+			Summary: p.typ.Title,
+			Value:   map[string]any{"type": p.typ.ID(), "title": p.typ.Title, "status": p.typ.Status()},
 		}}
 	}
 

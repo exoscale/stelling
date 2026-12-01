@@ -16,13 +16,13 @@ import (
 //   - external references are inlined, under the name the components have in their own document, and the
 //     references are rewritten to point to them
 //   - the error responses of the operations listing their error types in x-errors are declared,
-//     with the error-response schema of fxhttp.Error and an example per error type, see WithErrorTypes
+//     with the Problem schema of fxhttp.Error and an example per error type, see WithErrorTypes
 //
 // The result is validated, and is guaranteed to only contain local references
 // The served specification of a surface is the rendered one
 func (s *Spec) Render(opts ...Option) ([]byte, error) {
 	o := newOptions(opts)
-	catalog, err := o.catalog()
+	catalog, err := newErrorCatalog(o.errorTypes)
 	if err != nil {
 		return nil, err
 	}

@@ -16,12 +16,11 @@ func NewDrainState() *DrainState {
 	return &DrainState{}
 }
 
-// EnterDraining marks the process as draining and reports whether this call changed the state
+// EnterDraining reports whether this call changed the state
 func (s *DrainState) EnterDraining() bool {
 	return s.draining.CompareAndSwap(false, true)
 }
 
-// IsDraining reports whether the process has entered draining mode
 func (s *DrainState) IsDraining() bool {
 	return s != nil && s.draining.Load()
 }

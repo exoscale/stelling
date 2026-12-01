@@ -29,12 +29,12 @@ committing the result.
 ## Declaring error types
 
 ```go
-var ErrKeyDisabled = apierror.New(apierror.Type{
+var ErrKeyDisabled = &apierror.Type{
 	Slug:        "kms/key-disabled",
 	Parent:      apierror.Conflict,
 	Title:       "The key is disabled.",
 	Description: "The operation is not allowed on a disabled key.",
-}, "")
+}
 ```
 
 * `Slug` is returned to clients as the type `#/problems/kms/key-disabled`. It is `<service>/<name>` in kebab-case,
@@ -48,11 +48,12 @@ service with invalid types does not start.
 
 ## Returning errors
 
-The sentinel can be returned as is, or used to create occurrences:
+The type can be returned as is, or used to create occurrences:
 
 ```go
-return ErrKeyDisabled.Type.New(fmt.Sprintf("key %q is disabled", id)) // detail is optional
-return ErrKeyDisabled.Type.Wrap("", err)                               // err is the cause, never returned to clients
+return ErrKeyDisabled
+return ErrKeyDisabled.Newf("key %q is disabled", id)
+return ErrKeyDisabled.New("").WithCause(err) // the cause is never returned to clients
 
 return apierror.InvalidRequest.WithFields(
 	apierror.FieldOf(api.Fields.Coordinate, apierror.CodeRequired),
@@ -67,8 +68,7 @@ Take the names from the vocabulary `apigen` generates from the specification (se
 misspelled or missing field can't compile. `F` and `FIn` remain for names which are not in a specification.
 
 Shared types have no occurrence of their own: a service refines them with its types, or returns `InvalidRequest`
-with the fields to fix. `WithFields` requires at least one, so an invalid request which names no field can't compile.
-Add a detail for the client and a cause for the logs with `WithDetail` and `WithCause`:
+with the fields to fix. Add a detail for the client and a cause for the logs with `WithDetail` and `WithCause`:
 
 ```go
 return apierror.InvalidRequest.WithFields(
@@ -80,11 +80,11 @@ return apierror.InvalidRequest.WithFields(
 When an error is about a combination of fields, name each field of the request which takes part in it.
 
 Errors which are not API errors are written as a 500 without detail. `InternalError(cause)` does the same while
-keeping a recognizable API error at the top of the chain: clients never receive its cause, even when the cause is
-itself an API error.
+keeping a recognizable API error at the top of the chain: clients never receive its cause.
 
-`errors.Is(err, ErrKeyDisabled)` matches any occurrence of the type. `From` and `TypeOf` retrieve the API error of an
-error chain; errors which are not API errors are `Internal`.
+`errors.Is(err, ErrKeyDisabled)` matches the type and any occurrence of it, and `errors.Is(err, apierror.Conflict)`
+matches every type refining `Conflict`. `From` and `TypeOf` retrieve the API error of an error chain; errors which are
+not API errors are `Internal`.
 
 Responses have no service specific members, so that every service shares one Problem schema: put what the client
 needs to know in the detail.

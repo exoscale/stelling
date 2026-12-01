@@ -33,7 +33,7 @@ func init() {
 //   - writes request and handler errors with fxhttp.WriteError, unless overridden by an Option
 func NewHandler(surfaces []*Surface, opts ...Option) (http.Handler, error) {
 	o := newOptions(opts)
-	catalog, err := o.catalog()
+	catalog, err := newErrorCatalog(o.errorTypes)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,8 @@ func NewHandler(surfaces []*Surface, opts ...Option) (http.Handler, error) {
 		if err := s.validate(); err != nil {
 			return nil, err
 		}
-		if err := catalog.validate(s.Spec.Document()); err != nil {
+		declared, err := catalog.declaredByOperation(s.Spec.Document())
+		if err != nil {
 			return nil, fmt.Errorf("surface %q: %w", s.Name, err)
 		}
 
@@ -73,16 +74,15 @@ func NewHandler(surfaces []*Surface, opts ...Option) (http.Handler, error) {
 			SilenceServersWarning: true,
 		})(h)
 		if o.contractViolation != nil {
-			if h, err = newContractCheck(s, catalog, o.contractViolation, h); err != nil {
+			if h, err = newContractCheck(s, declared, o.contractViolation, h); err != nil {
 				return nil, err
 			}
 		}
 
-		mountPath := s.basePath() + "/"
+		if err := handle(s, s.basePath()+"/", h); err != nil {
+			return nil, err
+		}
 		if !s.ServeSpec {
-			if err := handle(s, mountPath, h); err != nil {
-				return nil, err
-			}
 			continue
 		}
 
@@ -91,12 +91,7 @@ func NewHandler(surfaces []*Surface, opts ...Option) (http.Handler, error) {
 			return nil, fmt.Errorf("surface %q: %w", s.Name, err)
 		}
 		specHandler := newSpecHandler(s.specPath(), rendered)
-
-		// The base path itself serves the spec, to make the API discoverable
-		if err := handle(s, mountPath, newDiscoveryHandler(mountPath, specHandler, h)); err != nil {
-			return nil, err
-		}
-		for _, p := range append([]string{s.specPath()}, s.SpecAliases...) {
+		for _, p := range append([]string{s.basePath() + "/{$}", s.specPath()}, s.SpecAliases...) {
 			if err := handle(s, p, specHandler); err != nil {
 				return nil, err
 			}
@@ -107,29 +102,10 @@ func NewHandler(surfaces []*Surface, opts ...Option) (http.Handler, error) {
 }
 
 // newContractCheck reports the error responses next writes which are not declared by the x-errors of their operation
-func newContractCheck(s *Surface, catalog *errorCatalog, violation func(*http.Request, string, *fxhttp.Error, string), next http.Handler) (http.Handler, error) {
+func newContractCheck(s *Surface, declared map[*openapi3.Operation][]declaredErrorType, violation func(*http.Request, string, *fxhttp.Error, string), next http.Handler) (http.Handler, error) {
 	router, err := legacy.NewRouter(s.Spec.Document())
 	if err != nil {
 		return nil, fmt.Errorf("surface %q: build router: %w", s.Name, err)
-	}
-
-	// The statuses of the error types declared by each operation using x-errors
-	declared := map[*openapi3.Operation]map[string]int{}
-	for _, item := range s.Spec.Document().Paths.Map() {
-		for _, op := range item.Operations() {
-			types, ok, err := catalog.declared(item, op)
-			if err != nil {
-				return nil, fmt.Errorf("surface %q: %w", s.Name, err)
-			}
-			if !ok {
-				continue
-			}
-			statuses := make(map[string]int, len(types))
-			for _, p := range types {
-				statuses[p.Type] = p.Status
-			}
-			declared[op] = statuses
-		}
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -145,24 +121,24 @@ func newContractCheck(s *Surface, catalog *errorCatalog, violation func(*http.Re
 		if err != nil {
 			return
 		}
-		statuses, ok := declared[route.Operation]
+		types, ok := declared[route.Operation]
 		if !ok {
 			return
 		}
-		if reason := contractViolation(statuses, e); reason != "" {
+		if reason := contractViolation(types, e); reason != "" {
 			violation(r, route.Operation.OperationID, e, reason)
 		}
 	}), nil
 }
 
-// contractViolation returns how e breaks the contract of an operation which declares the given statuses by error type
-func contractViolation(statuses map[string]int, e *fxhttp.Error) string {
-	status, ok := statuses[e.Type]
+// contractViolation returns how e breaks the contract of an operation which declares the given error types
+func contractViolation(declared []declaredErrorType, e *fxhttp.Error) string {
+	i := slices.IndexFunc(declared, func(t declaredErrorType) bool { return t.typ.ID() == e.Type })
 	switch {
-	case !ok:
+	case i < 0:
 		return "its error type is not declared in x-errors"
-	case status != e.Status:
-		return fmt.Sprintf("its error type has status %d", status)
+	case declared[i].typ.Status() != e.Status:
+		return fmt.Sprintf("its error type has status %d", declared[i].typ.Status())
 	case slices.ContainsFunc(e.Errors, func(f apierror.Field) bool { return !f.Code.Known() }):
 		return "a field error has an unknown code"
 	case e.Type == apierror.InvalidRequest.ID() && len(e.Errors) == 0:
@@ -188,15 +164,5 @@ func newSpecHandler(specPath string, served []byte) http.Handler {
 		w.Header().Add("Link", link)
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 		_, _ = w.Write(served)
-	})
-}
-
-func newDiscoveryHandler(discoveryPath string, specHandler http.Handler, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == discoveryPath {
-			specHandler.ServeHTTP(w, r)
-			return
-		}
-		next.ServeHTTP(w, r)
 	})
 }

@@ -63,13 +63,12 @@ The package defines a standard shape for error responses: `fxhttp.Error`, which 
 
 `type`, `title` and `status` are always present. `instance` is the request id, `errors` lists the problems with
 the fields of the request, and `detail` explains a specific occurrence when the service sets one. Empty members are
-omitted. Service specific members can be added through `Extensions`: they are serialized as top level members and
-can not override the standard ones. The `Cause` is never serialized.
+omitted. The `Cause` is never serialized.
 
 `WriteError(w, r, err)` writes any error in this shape, with `Content-Type: application/problem+json` and
 `Content-Language: en`, and sets the request id as its `instance`:
 
-* If `err` wraps an `*fxhttp.Error`, it is written as is. Missing fields are defaulted from the shared type of the status.
+* If `err` is an `*fxhttp.Error`, it is written as is. Missing fields are defaulted from the shared type of the status.
 * If `err` wraps a `*apierror.Error`, see the [apierror](apierror) package, it is written with the status of its type.
 * Any other error is written as a 500 without `detail`: its message can reveal internals, so it is only kept as
   the `Cause`, for logs.

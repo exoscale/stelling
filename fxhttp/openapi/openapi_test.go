@@ -346,6 +346,7 @@ func TestOperationResolver(t *testing.T) {
 	for target, opID := range map[string]string{
 		"/things/2b0f2c39-7a30-4a7a-9b3b-6c2f1f0d6e21": "get-thing",
 		"/internal/health":       "get-health",
+		"/":                      "get-public-openapi-spec",
 		"/openapi.yaml":          "get-public-openapi-spec",
 		"/api.yaml":              "get-public-openapi-spec",
 		"/internal/openapi.yaml": unmatchedOperationID,
@@ -355,7 +356,6 @@ func TestOperationResolver(t *testing.T) {
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
 		require.Equal(t, opID, r.Resolve(req), target)
 	}
-	require.Equal(t, unmatchedOperationID, r.Resolve(nil))
 }
 
 func TestModule(t *testing.T) {
@@ -378,5 +378,5 @@ func TestModule(t *testing.T) {
 
 func TestAssertErrorResponses(t *testing.T) {
 	openapitest.AssertErrorResponses(t, mustLoadSpec(t, publicSpec, nil).Document())
-	openapitest.AssertErrorResponses(t, mustLoadSpec(t, internalSpec, publicRefs()).Document(), &fxhttp.Error{Status: http.StatusBadRequest})
+	openapitest.AssertErrorResponses(t, mustLoadSpec(t, internalSpec, publicRefs()).Document())
 }

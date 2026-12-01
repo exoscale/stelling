@@ -20,43 +20,47 @@ func fieldsJoin(parent, name string) string {
 
 type fields struct {
 	apierror.FieldName
+	Cursor             apierror.FieldName
+	Description        apierror.FieldName
 	Destination        fields_Destination
-	DryRun             apierror.FieldName
 	HistoricalVersions fields_HistoricalVersions
 	Id                 apierror.FieldName
-	Labels             fields_Labels
+	JobType            apierror.FieldName
+	LatestMaterial     fields_LatestMaterial
+	Limit              apierror.FieldName
 	Name               apierror.FieldName
-	Parent             apierror.FieldName
+	OrgUuid            apierror.FieldName
 	Source             fields_Source
-	Tags               fields_Tags
 }
 
 func (fields) new(name string) fields {
 	return fields{
 		FieldName:          apierror.NewFieldName("", name),
+		Cursor:             apierror.NewFieldName("query", fieldsJoin(name, "cursor")),
+		Description:        apierror.NewFieldName("", fieldsJoin(name, "description")),
 		Destination:        fields_Destination{}.new(fieldsJoin(name, "destination")),
-		DryRun:             apierror.NewFieldName("query", fieldsJoin(name, "dry-run")),
 		HistoricalVersions: fields_HistoricalVersions{}.new(fieldsJoin(name, "historical-versions")),
 		Id:                 apierror.NewFieldName("path", fieldsJoin(name, "id")),
-		Labels:             fields_Labels{}.new(fieldsJoin(name, "labels")),
+		JobType:            apierror.NewFieldName("query", fieldsJoin(name, "job-type")),
+		LatestMaterial:     fields_LatestMaterial{}.new(fieldsJoin(name, "latest-material")),
+		Limit:              apierror.NewFieldName("query", fieldsJoin(name, "limit")),
 		Name:               apierror.NewFieldName("", fieldsJoin(name, "name")),
-		Parent:             apierror.NewFieldName("", fieldsJoin(name, "parent")),
+		OrgUuid:            apierror.NewFieldName("path", fieldsJoin(name, "org_uuid")),
 		Source:             fields_Source{}.new(fieldsJoin(name, "source")),
-		Tags:               fields_Tags{}.new(fieldsJoin(name, "tags")),
 	}
 }
 
 type fields_Destination struct {
 	apierror.FieldName
-	Id   apierror.FieldName
-	Zone apierror.FieldName
+	EncryptionContext apierror.FieldName
+	Key               apierror.FieldName
 }
 
 func (fields_Destination) new(name string) fields_Destination {
 	return fields_Destination{
-		FieldName: apierror.NewFieldName("", name),
-		Id:        apierror.NewFieldName("", fieldsJoin(name, "id")),
-		Zone:      apierror.NewFieldName("", fieldsJoin(name, "zone")),
+		FieldName:         apierror.NewFieldName("", name),
+		EncryptionContext: apierror.NewFieldName("", fieldsJoin(name, "encryption-context")),
+		Key:               apierror.NewFieldName("", fieldsJoin(name, "key")),
 	}
 }
 
@@ -77,56 +81,44 @@ func (f fields_HistoricalVersions) At(i int) fields_HistoricalVersions_at {
 
 type fields_HistoricalVersions_at struct {
 	apierror.FieldName
-	Version apierror.FieldName
+	Ciphertext apierror.FieldName
+	Version    apierror.FieldName
 }
 
 func (fields_HistoricalVersions_at) new(name string) fields_HistoricalVersions_at {
 	return fields_HistoricalVersions_at{
-		FieldName: apierror.NewFieldName("", name),
-		Version:   apierror.NewFieldName("", fieldsJoin(name, "version")),
+		FieldName:  apierror.NewFieldName("", name),
+		Ciphertext: apierror.NewFieldName("", fieldsJoin(name, "ciphertext")),
+		Version:    apierror.NewFieldName("", fieldsJoin(name, "version")),
 	}
 }
 
-type fields_Labels struct {
+type fields_LatestMaterial struct {
 	apierror.FieldName
+	Ciphertext apierror.FieldName
+	Version    apierror.FieldName
 }
 
-func (fields_Labels) new(name string) fields_Labels {
-	return fields_Labels{
-		FieldName: apierror.NewFieldName("", name),
+func (fields_LatestMaterial) new(name string) fields_LatestMaterial {
+	return fields_LatestMaterial{
+		FieldName:  apierror.NewFieldName("", name),
+		Ciphertext: apierror.NewFieldName("", fieldsJoin(name, "ciphertext")),
+		Version:    apierror.NewFieldName("", fieldsJoin(name, "version")),
 	}
-}
-
-// Key names the value of the key k
-func (f fields_Labels) Key(k string) apierror.FieldName {
-	return apierror.NewFieldName("", fieldsJoin(f.Name(), k))
 }
 
 type fields_Source struct {
 	apierror.FieldName
-	KeyId apierror.FieldName
-	Uri   apierror.FieldName
+	Ciphertext        apierror.FieldName
+	EncryptionContext apierror.FieldName
+	Key               apierror.FieldName
 }
 
 func (fields_Source) new(name string) fields_Source {
 	return fields_Source{
-		FieldName: apierror.NewFieldName("", name),
-		KeyId:     apierror.NewFieldName("", fieldsJoin(name, "key-id")),
-		Uri:       apierror.NewFieldName("", fieldsJoin(name, "uri")),
+		FieldName:         apierror.NewFieldName("", name),
+		Ciphertext:        apierror.NewFieldName("", fieldsJoin(name, "ciphertext")),
+		EncryptionContext: apierror.NewFieldName("", fieldsJoin(name, "encryption-context")),
+		Key:               apierror.NewFieldName("", fieldsJoin(name, "key")),
 	}
-}
-
-type fields_Tags struct {
-	apierror.FieldName
-}
-
-func (fields_Tags) new(name string) fields_Tags {
-	return fields_Tags{
-		FieldName: apierror.NewFieldName("", name),
-	}
-}
-
-// At names the item i
-func (f fields_Tags) At(i int) apierror.FieldName {
-	return apierror.NewFieldName("", f.Name()+"["+strconv.Itoa(i)+"]")
 }

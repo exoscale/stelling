@@ -118,8 +118,8 @@ func TestErrorFrom(t *testing.T) {
 		require.Empty(t, e.Detail)
 		require.Equal(t, wrapped, e.Cause, "the downstream response is kept as the cause, for logs")
 
-		notFound := apierror.New(apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound, Title: "The thing is not found."}, "")
-		e = errorFrom(notFound.Type.Wrap("", downstream))
+		notFound := &apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound, Title: "The thing is not found."}
+		e = errorFrom(notFound.New("").WithCause(downstream))
 		require.Equal(t, "#/problems/things/not-found", e.Type, "an API error of the service wins over the response it wraps")
 	})
 
@@ -139,7 +139,7 @@ func TestErrorFrom(t *testing.T) {
 func TestWriteError(t *testing.T) {
 	t.Run("Should write the error as problem details with its status", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		WriteError(rec, nil, &Error{Status: http.StatusBadRequest, Detail: "invalid id"})
+		WriteError(rec, newTestRequest(t), &Error{Status: http.StatusBadRequest, Detail: "invalid id"})
 
 		require.Equal(t, http.StatusBadRequest, rec.Code)
 		require.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
@@ -156,7 +156,7 @@ func TestWriteError(t *testing.T) {
 
 	t.Run("Should write a 500 without the message for regular errors", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		WriteError(rec, nil, errors.New("boom"))
+		WriteError(rec, newTestRequest(t), errors.New("boom"))
 
 		require.Equal(t, http.StatusInternalServerError, rec.Code)
 		require.JSONEq(t, `{"type":"#/problems/internal","title":"Internal Server Error","status":500}`, rec.Body.String())
@@ -164,10 +164,10 @@ func TestWriteError(t *testing.T) {
 }
 
 func TestErrorFromAPIError(t *testing.T) {
-	notFound := apierror.New(apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound, Title: "The thing is not found."}, "")
+	notFound := &apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound, Title: "The thing is not found."}
 
 	t.Run("Should convert API errors with the status of their type", func(t *testing.T) {
-		err := fmt.Errorf("lookup: %w", notFound.Type.New("thing 42"))
+		err := fmt.Errorf("lookup: %w", notFound.New("thing 42"))
 		e := errorFrom(err)
 		require.Equal(t, http.StatusNotFound, e.Status)
 		require.Equal(t, "#/problems/things/not-found", e.Type)
@@ -176,9 +176,15 @@ func TestErrorFromAPIError(t *testing.T) {
 		require.ErrorIs(t, e, notFound, "the API error is the cause")
 	})
 
+	t.Run("Should convert a type returned on its own", func(t *testing.T) {
+		e := errorFrom(fmt.Errorf("lookup: %w", notFound))
+		require.Equal(t, http.StatusNotFound, e.Status)
+		require.Equal(t, "#/problems/things/not-found", e.Type)
+	})
+
 	t.Run("Should write API errors with their fields", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		WriteError(rec, nil, apierror.InvalidRequest.WithFields(apierror.F("coordinate", apierror.CodeRequired)))
+		WriteError(rec, newTestRequest(t), apierror.InvalidRequest.WithFields(apierror.F("coordinate", apierror.CodeRequired)))
 		require.Equal(t, http.StatusBadRequest, rec.Code)
 		require.JSONEq(t, `{"type":"#/problems/invalid-request","title":"The request is not valid.","status":400,
 			"errors":[{"name":"coordinate","code":"required","reason":"coordinate is required"}]}`, rec.Body.String())

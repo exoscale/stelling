@@ -92,9 +92,6 @@ func walk(n *node, s *openapi3.SchemaRef, in string, visiting []*openapi3.Schema
 		}
 		walk(n.values, v.AdditionalProperties.Schema, in, visiting)
 	}
-	for _, branch := range slices.Concat(v.OneOf, v.AnyOf) {
-		walk(n, branch, in, visiting)
-	}
 }
 
 // generateFields returns the source of the vocabulary of the fields of the requests of spec

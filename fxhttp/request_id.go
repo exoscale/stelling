@@ -52,8 +52,6 @@ func validRequestID(id string) bool {
 	return true
 }
 
-// RequestIDFromContext returns the request id stored by the request id middleware
-// Returns the empty string if not present
 func RequestIDFromContext(ctx context.Context) string {
 	requestID, ok := ctx.Value(requestIDCtxKey).(string)
 	if !ok {

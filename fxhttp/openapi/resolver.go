@@ -10,7 +10,6 @@ import (
 	"github.com/getkin/kin-openapi/routers/legacy"
 )
 
-// unmatchedOperationID is the operation id of requests that do not match any operation
 const unmatchedOperationID = "unmatched"
 
 type resolvedSurface struct {
@@ -38,9 +37,8 @@ func NewOperationResolver(surfaces []*Surface) (*OperationResolver, error) {
 		}
 		r.surfaces = append(r.surfaces, resolvedSurface{surface: s, router: router})
 		if s.ServeSpec {
-			r.specPaths[s.specPath()] = s.specOperationID()
-			for _, alias := range s.SpecAliases {
-				r.specPaths[alias] = s.specOperationID()
+			for _, p := range append([]string{s.basePath() + "/", s.specPath()}, s.SpecAliases...) {
+				r.specPaths[p] = s.specOperationID()
 			}
 		}
 	}
@@ -51,11 +49,7 @@ func NewOperationResolver(surfaces []*Surface) (*OperationResolver, error) {
 	return r, nil
 }
 
-// Resolve returns the operation id of req, or unmatchedOperationID
 func (r *OperationResolver) Resolve(req *http.Request) string {
-	if req == nil || req.URL == nil {
-		return unmatchedOperationID
-	}
 	if opID, ok := r.specPaths[req.URL.Path]; ok {
 		return opID
 	}
@@ -65,7 +59,7 @@ func (r *OperationResolver) Resolve(req *http.Request) string {
 			continue
 		}
 		route, _, err := s.router.FindRoute(req)
-		if err != nil || route == nil || route.Operation == nil || route.Operation.OperationID == "" {
+		if err != nil || route.Operation.OperationID == "" {
 			return unmatchedOperationID
 		}
 		return route.Operation.OperationID

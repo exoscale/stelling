@@ -6,6 +6,7 @@
 package example
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,112 +17,70 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Key defines model for key.
-type Key struct {
-	Destination *struct {
-		Id   *openapi_types.UUID `json:"id,omitempty"`
-		Zone *string             `json:"zone,omitempty"`
-	} `json:"destination,omitempty"`
-	HistoricalVersions *[]struct {
-		Version *int `json:"version,omitempty"`
-	} `json:"historical-versions,omitempty"`
-	Labels *map[string]string `json:"labels,omitempty"`
-	Name   *string            `json:"name,omitempty"`
-	Parent *Key               `json:"parent,omitempty"`
-	Source *Key_Source        `json:"source,omitempty"`
-	Tags   *[]string          `json:"tags,omitempty"`
+// ListDlqEntriesResponse defines model for list-dlq-entries-response.
+type ListDlqEntriesResponse struct {
+	Entries []struct {
+		JobId *string `json:"job-id,omitempty"`
+	} `json:"entries"`
+	NextCursor string `json:"next-cursor"`
 }
 
-// KeySource0 defines model for .
-type KeySource0 struct {
-	Uri *string `json:"uri,omitempty"`
+// ReEncryptRequest defines model for re-encrypt-request.
+type ReEncryptRequest struct {
+	Destination struct {
+		EncryptionContext *[]byte            `json:"encryption-context,omitempty"`
+		Key               openapi_types.UUID `json:"key"`
+	} `json:"destination"`
+	Source struct {
+		Ciphertext        []byte             `json:"ciphertext"`
+		EncryptionContext *[]byte            `json:"encryption-context,omitempty"`
+		Key               openapi_types.UUID `json:"key"`
+	} `json:"source"`
 }
 
-// KeySource1 defines model for .
-type KeySource1 struct {
-	KeyId *string `json:"key-id,omitempty"`
+// ReEncryptResponse defines model for re-encrypt-response.
+type ReEncryptResponse struct {
+	Ciphertext []byte `json:"ciphertext"`
 }
 
-// Key_Source defines model for Key.Source.
-type Key_Source struct {
-	union json.RawMessage
+// ReplicateKeyMaterial defines model for replicate-key-material.
+type ReplicateKeyMaterial struct {
+	Ciphertext []byte `json:"ciphertext"`
+	Version    int    `json:"version"`
 }
 
-// UpdateKeyParams defines parameters for UpdateKey.
-type UpdateKeyParams struct {
-	DryRun *bool `form:"dry-run,omitempty" json:"dry-run,omitempty"`
+// UpsertReplicaRequest defines model for upsert-replica-request.
+type UpsertReplicaRequest struct {
+	Description        *string                `json:"description,omitempty"`
+	HistoricalVersions []ReplicateKeyMaterial `json:"historical-versions"`
+	LatestMaterial     ReplicateKeyMaterial   `json:"latest-material"`
+	Name               string                 `json:"name"`
 }
 
-// UpdateKeyJSONRequestBody defines body for UpdateKey for application/json ContentType.
-type UpdateKeyJSONRequestBody = Key
-
-// AsKeySource0 returns the union data inside the Key_Source as a KeySource0
-func (t Key_Source) AsKeySource0() (KeySource0, error) {
-	var body KeySource0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
+// ListDlqParams defines parameters for ListDlq.
+type ListDlqParams struct {
+	Limit   *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor  *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	JobType *string `form:"job-type,omitempty" json:"job-type,omitempty"`
 }
 
-// FromKeySource0 overwrites any union data inside the Key_Source as the provided KeySource0
-func (t *Key_Source) FromKeySource0(v KeySource0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
+// UpsertReplicaJSONRequestBody defines body for UpsertReplica for application/json ContentType.
+type UpsertReplicaJSONRequestBody = UpsertReplicaRequest
 
-// MergeKeySource0 performs a merge with any union data inside the Key_Source, using the provided KeySource0
-func (t *Key_Source) MergeKeySource0(v KeySource0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsKeySource1 returns the union data inside the Key_Source as a KeySource1
-func (t Key_Source) AsKeySource1() (KeySource1, error) {
-	var body KeySource1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromKeySource1 overwrites any union data inside the Key_Source as the provided KeySource1
-func (t *Key_Source) FromKeySource1(v KeySource1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeKeySource1 performs a merge with any union data inside the Key_Source, using the provided KeySource1
-func (t *Key_Source) MergeKeySource1(v KeySource1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t Key_Source) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *Key_Source) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
+// ReEncryptJSONRequestBody defines body for ReEncrypt for application/json ContentType.
+type ReEncryptJSONRequestBody = ReEncryptRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
-	// (PUT /keys/{id})
-	UpdateKey(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateKeyParams)
+	// (GET /dlq)
+	ListDlq(w http.ResponseWriter, r *http.Request, params ListDlqParams)
+
+	// (PUT /replica/key)
+	UpsertReplica(w http.ResponseWriter, r *http.Request)
+
+	// (POST /user/organization/{org_uuid}/kms-key/{id}/re-encrypt)
+	ReEncrypt(w http.ResponseWriter, r *http.Request, orgUuid openapi_types.UUID, id openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -133,11 +92,93 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
-// UpdateKey operation middleware
-func (siw *ServerInterfaceWrapper) UpdateKey(w http.ResponseWriter, r *http.Request) {
+// ListDlq operation middleware
+func (siw *ServerInterfaceWrapper) ListDlq(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDlqParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "job-type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "job-type", r.URL.Query(), &params.JobType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "job-type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job-type", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDlq(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpsertReplica operation middleware
+func (siw *ServerInterfaceWrapper) UpsertReplica(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpsertReplica(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReEncrypt operation middleware
+func (siw *ServerInterfaceWrapper) ReEncrypt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_uuid" -------------
+	var orgUuid openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_uuid", r.PathValue("org_uuid"), &orgUuid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_uuid", Err: err})
+		return
+	}
 
 	// ------------- Path parameter "id" -------------
 	var id openapi_types.UUID
@@ -148,24 +189,8 @@ func (siw *ServerInterfaceWrapper) UpdateKey(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params UpdateKeyParams
-
-	// ------------- Optional query parameter "dry-run" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "dry-run", r.URL.Query(), &params.DryRun, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "dry-run"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dry-run", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateKey(w, r, id, params)
+		siw.Handler.ReEncrypt(w, r, orgUuid, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -295,34 +320,86 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/keys/{id}", wrapper.UpdateKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dlq", wrapper.ListDlq)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/replica/key", wrapper.UpsertReplica)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/user/organization/{org_uuid}/kms-key/{id}/re-encrypt", wrapper.ReEncrypt)
 
 	return m
 }
 
-type UpdateKeyRequestObject struct {
-	Id     openapi_types.UUID `json:"id"`
-	Params UpdateKeyParams
-	Body   *UpdateKeyJSONRequestBody
+type ListDlqRequestObject struct {
+	Params ListDlqParams
 }
 
-type UpdateKeyResponseObject interface {
-	VisitUpdateKeyResponse(w http.ResponseWriter) error
+type ListDlqResponseObject interface {
+	VisitListDlqResponse(w http.ResponseWriter) error
 }
 
-type UpdateKey204Response struct {
+type ListDlq200JSONResponse ListDlqEntriesResponse
+
+func (response ListDlq200JSONResponse) VisitListDlqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
-func (response UpdateKey204Response) VisitUpdateKeyResponse(w http.ResponseWriter) error {
+type UpsertReplicaRequestObject struct {
+	Body *UpsertReplicaJSONRequestBody
+}
+
+type UpsertReplicaResponseObject interface {
+	VisitUpsertReplicaResponse(w http.ResponseWriter) error
+}
+
+type UpsertReplica204Response struct {
+}
+
+func (response UpsertReplica204Response) VisitUpsertReplicaResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type ReEncryptRequestObject struct {
+	OrgUuid openapi_types.UUID `json:"org_uuid"`
+	Id      openapi_types.UUID `json:"id"`
+	Body    *ReEncryptJSONRequestBody
+}
+
+type ReEncryptResponseObject interface {
+	VisitReEncryptResponse(w http.ResponseWriter) error
+}
+
+type ReEncrypt200JSONResponse ReEncryptResponse
+
+func (response ReEncrypt200JSONResponse) VisitReEncryptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
-	// (PUT /keys/{id})
-	UpdateKey(ctx context.Context, request UpdateKeyRequestObject) (UpdateKeyResponseObject, error)
+	// (GET /dlq)
+	ListDlq(ctx context.Context, request ListDlqRequestObject) (ListDlqResponseObject, error)
+
+	// (PUT /replica/key)
+	UpsertReplica(ctx context.Context, request UpsertReplicaRequestObject) (UpsertReplicaResponseObject, error)
+
+	// (POST /user/organization/{org_uuid}/kms-key/{id}/re-encrypt)
+	ReEncrypt(ctx context.Context, request ReEncryptRequestObject) (ReEncryptResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -354,14 +431,37 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
-// UpdateKey operation middleware
-func (sh *strictHandler) UpdateKey(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateKeyParams) {
-	var request UpdateKeyRequestObject
+// ListDlq operation middleware
+func (sh *strictHandler) ListDlq(w http.ResponseWriter, r *http.Request, params ListDlqParams) {
+	var request ListDlqRequestObject
 
-	request.Id = id
 	request.Params = params
 
-	var body UpdateKeyJSONRequestBody
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDlq(ctx, request.(ListDlqRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDlq")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDlqResponseObject); ok {
+		if err := validResponse.VisitListDlqResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpsertReplica operation middleware
+func (sh *strictHandler) UpsertReplica(w http.ResponseWriter, r *http.Request) {
+	var request UpsertReplicaRequestObject
+
+	var body UpsertReplicaJSONRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
 		return
@@ -369,18 +469,52 @@ func (sh *strictHandler) UpdateKey(w http.ResponseWriter, r *http.Request, id op
 	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UpdateKey(ctx, request.(UpdateKeyRequestObject))
+		return sh.ssi.UpsertReplica(ctx, request.(UpsertReplicaRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateKey")
+		handler = middleware(handler, "UpsertReplica")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UpdateKeyResponseObject); ok {
-		if err := validResponse.VisitUpdateKeyResponse(w); err != nil {
+	} else if validResponse, ok := response.(UpsertReplicaResponseObject); ok {
+		if err := validResponse.VisitUpsertReplicaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReEncrypt operation middleware
+func (sh *strictHandler) ReEncrypt(w http.ResponseWriter, r *http.Request, orgUuid openapi_types.UUID, id openapi_types.UUID) {
+	var request ReEncryptRequestObject
+
+	request.OrgUuid = orgUuid
+	request.Id = id
+
+	var body ReEncryptJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReEncrypt(ctx, request.(ReEncryptRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReEncrypt")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReEncryptResponseObject); ok {
+		if err := validResponse.VisitReEncryptResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

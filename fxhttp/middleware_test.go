@@ -110,13 +110,15 @@ func TestErrorRecorder(t *testing.T) {
 	})
 
 	t.Run("Should keep an existing recorder", func(t *testing.T) {
-		ctx := ContextWithErrorRecorder(context.Background())
-		recordError(ctx, &Error{Status: http.StatusConflict})
-		require.Equal(t, http.StatusConflict, RecordedError(ContextWithErrorRecorder(ctx)).Status)
+		r := newTestRequest(t)
+		r = r.WithContext(ContextWithErrorRecorder(r.Context()))
+		WriteError(httptest.NewRecorder(), r, &Error{Status: http.StatusConflict})
+		require.Equal(t, http.StatusConflict, RecordedError(ContextWithErrorRecorder(r.Context())).Status)
 	})
 
 	t.Run("Should be a no-op without a recorder", func(t *testing.T) {
-		recordError(context.Background(), &Error{})
-		require.Nil(t, RecordedError(context.Background()))
+		r := newTestRequest(t)
+		WriteError(httptest.NewRecorder(), r, &Error{})
+		require.Nil(t, RecordedError(r.Context()))
 	})
 }

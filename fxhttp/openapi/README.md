@@ -92,10 +92,10 @@ The error types are declared once, with the [apierror](../apierror) package, typ
 of the service. Register them, so they can be listed by the operations:
 
 ```go
-var ErrThingNotFound = apierror.New(apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound,
-	Title: "The thing is not found.", Description: "The thing does not exist."}, "")
+var ErrThingNotFound = &apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound,
+	Title: "The thing is not found.", Description: "The thing does not exist."}
 
-openapi.WithErrorTypes(ErrThingNotFound.Type)
+openapi.WithErrorTypes(ErrThingNotFound)
 ```
 
 Each operation lists the slugs of its error types in `x-errors`. An entry can override
@@ -199,7 +199,7 @@ the vocabulary of the parameters and request body fields of the specification, t
 (see the apierror package):
 
 ```go
-apierror.FieldOf(public.Fields.Destination.Id, apierror.CodeInvalidFormat)          // destination.id
+apierror.FieldOf(public.Fields.Source.Key, apierror.CodeInvalidFormat)               // source.key
 apierror.FieldOf(public.Fields.HistoricalVersions.At(i).Version, apierror.CodeTooLarge) // historical-versions[2].version
 ```
 

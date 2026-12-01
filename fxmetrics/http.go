@@ -119,18 +119,12 @@ func NewHttpClientMetrics() *HttpClientMetrics {
 	}
 }
 
-// Describe sends the super-set of all possible descriptors of metrics
-// collected by this Collector to the provided channel and returns once
-// the last descriptor has been sent.
 func (m *HttpClientMetrics) Describe(ch chan<- *prometheus.Desc) {
 	m.inFlightGauge.Describe(ch)
 	m.requestCounter.Describe(ch)
 	m.requestHistogram.Describe(ch)
 }
 
-// Collect is called by the Prometheus registry when collecting
-// metrics. The implementation sends each collected metric via the
-// provided channel and returns once the last metric has been sent.
 func (m *HttpClientMetrics) Collect(ch chan<- prometheus.Metric) {
 	m.inFlightGauge.Collect(ch)
 	m.requestCounter.Collect(ch)

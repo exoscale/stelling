@@ -60,7 +60,7 @@ components:
 `
 
 func errorsOptions() []Option {
-	return []Option{WithErrorTypes(ErrThingNotFound.Type, ErrThingLocked.Type)}
+	return []Option{WithErrorTypes(ErrThingNotFound, ErrThingLocked)}
 }
 
 func mustRender(t *testing.T, spec string, opts ...Option) *openapi3.T {
@@ -96,7 +96,7 @@ func TestRender(t *testing.T) {
 		require.ElementsMatch(t, []string{"type", "title", "status"}, schema.Required)
 		require.ElementsMatch(t, []string{"type", "title", "status", "detail", "instance", "errors"}, keys(schema.Properties))
 		require.Equal(t, "#/components/schemas/"+fieldErrorSchemaName, schema.Properties["errors"].Value.Items.Ref)
-		openapitest.AssertErrorResponses(t, doc, &fxhttp.Error{Status: http.StatusNotFound})
+		openapitest.AssertErrorResponses(t, doc)
 	})
 
 	t.Run("Should list the shared and the service error types, and the codes", func(t *testing.T) {
@@ -129,7 +129,7 @@ func TestRenderFailures(t *testing.T) {
 	}{
 		"unknown error type": {
 			spec: errorsSpec,
-			opts: []Option{WithErrorTypes(ErrThingNotFound.Type)},
+			opts: []Option{WithErrorTypes(ErrThingNotFound)},
 			err:  `unknown error type "things/locked"`,
 		},
 		"invalid error type": {
@@ -162,8 +162,8 @@ func TestRenderFiles(t *testing.T) {
 }
 
 var (
-	ErrThingNotFound = apierror.New(apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound, Title: "The thing is not found.", Description: "The thing does not exist."}, "")
-	ErrThingLocked   = apierror.New(apierror.Type{Slug: "things/locked", Parent: apierror.Conflict, Title: "The thing is locked.", Description: "The thing can not be modified right now."}, "")
+	ErrThingNotFound = &apierror.Type{Slug: "things/not-found", Parent: apierror.NotFound, Title: "The thing is not found.", Description: "The thing does not exist."}
+	ErrThingLocked   = &apierror.Type{Slug: "things/locked", Parent: apierror.Conflict, Title: "The thing is locked.", Description: "The thing can not be modified right now."}
 )
 
 // errorsSurface returns error types depending on the requested id
@@ -182,9 +182,9 @@ func errorsSurface(t *testing.T) *Surface {
 				case "00000000-0000-0000-0000-000000000418":
 					o.ResponseErrorHandler(w, r, &fxhttp.Error{Status: http.StatusTeapot, Type: "#/problems/things/teapot"})
 				case "00000000-0000-0000-0000-000000000422":
-					o.ResponseErrorHandler(w, r, ErrThingLocked.Type.WithFields(apierror.F("name", "made-up")))
+					o.ResponseErrorHandler(w, r, ErrThingLocked.WithFields(apierror.F("name", "made-up")))
 				case "00000000-0000-0000-0000-000000000409":
-					o.ResponseErrorHandler(w, r, fmt.Errorf("update: %w", ErrThingLocked.Type.New("migration running")))
+					o.ResponseErrorHandler(w, r, fmt.Errorf("update: %w", ErrThingLocked.New("migration running")))
 				case "00000000-0000-0000-0000-000000000400":
 					// apierror can't build an invalid request without fields, a handler can still write one by hand
 					o.ResponseErrorHandler(w, r, &fxhttp.Error{Status: http.StatusBadRequest, Type: apierror.InvalidRequest.ID()})
