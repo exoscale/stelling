@@ -1,0 +1,146 @@
+openapi: 3.0.3
+info:
+  title: Example, a subset of the KMS API
+  version: 1.0.0
+paths:
+  /user/organization/{org_uuid}/kms-key/{id}/re-encrypt:
+    parameters:
+      - name: org_uuid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: re-encrypt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/re-encrypt-request'
+      responses:
+        '200':
+          description: Base64 encoded ciphertext
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/re-encrypt-response'
+  /replica/key:
+    put:
+      operationId: upsert-replica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/upsert-replica-request'
+      responses:
+        '204':
+          description: Replica applied
+  /dlq:
+    get:
+      operationId: list-dlq
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: job-type
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: DLQ page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/list-dlq-entries-response'
+components:
+  schemas:
+    re-encrypt-request:
+      type: object
+      required: [source, destination]
+      properties:
+        source:
+          type: object
+          required: [key, ciphertext]
+          properties:
+            key:
+              type: string
+              format: uuid
+            encryption-context:
+              type: string
+              format: byte
+              nullable: true
+            ciphertext:
+              type: string
+              format: byte
+        destination:
+          type: object
+          required: [key]
+          properties:
+            key:
+              type: string
+              format: uuid
+            encryption-context:
+              type: string
+              format: byte
+              nullable: true
+    re-encrypt-response:
+      type: object
+      required: [ciphertext]
+      properties:
+        ciphertext:
+          type: string
+          format: byte
+    upsert-replica-request:
+      type: object
+      required: [name, latest-material, historical-versions]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        latest-material:
+          $ref: '#/components/schemas/replicate-key-material'
+        historical-versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/replicate-key-material'
+    replicate-key-material:
+      type: object
+      required: [version, ciphertext]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        ciphertext:
+          type: string
+          format: byte
+    list-dlq-entries-response:
+      type: object
+      required: [entries, next-cursor]
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              job-id:
+                type: string
+        next-cursor:
+          type: string
