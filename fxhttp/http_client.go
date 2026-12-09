@@ -108,8 +108,9 @@ func (c *Client) MarshalLogObject(enc zapcore.ObjectEncoder) error {
 type ProvideHttpClientParams struct {
 	fx.In
 
-	Conf     ClientConfig
-	Reloader *reloader.CertReloader `optional:"true"`
+	Conf       ClientConfig
+	Reloader   *reloader.CertReloader `optional:"true"`
+	Middleware []*ClientMiddleware    `group:"http_client_middleware"`
 }
 
 func ProvideHttpClient(p ProvideHttpClientParams) (*http.Client, error) {
@@ -128,7 +129,7 @@ func ProvideHttpClient(p ProvideHttpClientParams) (*http.Client, error) {
 	if p.Reloader != nil {
 		transport.TLSClientConfig.GetClientCertificate = p.Reloader.GetClientCertificate
 	}
-	return &http.Client{Transport: transport}, nil
+	return &http.Client{Transport: WrapTransport(transport, p.Middleware)}, nil
 }
 
 // SystemPoolWithCA returns the union of the system CA pool with the CA from the given file
