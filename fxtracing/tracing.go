@@ -24,6 +24,8 @@ import (
 	"google.golang.org/grpc"
 )
 
+var propagator = propagation.NewCompositeTextMapPropagator(propagation.Baggage{}, propagation.TraceContext{})
+
 // NewModule provides an opentelemetry TracingProvider to the system
 func NewModule(conf TracingConfig) fx.Option {
 	return fx.Module(
@@ -34,6 +36,7 @@ func NewModule(conf TracingConfig) fx.Option {
 			NewClientStatsHandler,
 			NewServerStatsHandler,
 			NewHttpMiddleware,
+			NewHttpClientMiddleware,
 		),
 	)
 }
@@ -167,11 +170,6 @@ type ServerStatsHandlerResult struct {
 
 // NewServerStatsHandler returns a grpc stats.Handler for use in a server that automatically traces requests
 func NewServerStatsHandler(tracerProvider trace.TracerProvider) ServerStatsHandlerResult {
-	propagator := propagation.NewCompositeTextMapPropagator(
-		propagation.Baggage{},
-		propagation.TraceContext{},
-	)
-
 	serverOpt := grpc.WithStatsHandler(
 		otelgrpc.NewServerHandler(
 			otelgrpc.WithTracerProvider(tracerProvider),
@@ -192,11 +190,6 @@ type ClientStatsHandlerResult struct {
 
 // NewClientStatsHandler returns a grpc stats.Handler for use in a client that automatically traces requests
 func NewClientStatsHandler(tracerProvider trace.TracerProvider) ClientStatsHandlerResult {
-	propagator := propagation.NewCompositeTextMapPropagator(
-		propagation.Baggage{},
-		propagation.TraceContext{},
-	)
-
 	clientOpt := grpc.WithStatsHandler(
 		otelgrpc.NewClientHandler(
 			otelgrpc.WithTracerProvider(tracerProvider),
@@ -216,18 +209,21 @@ type HttpMiddlewareResult struct {
 }
 
 func NewHttpMiddleware(tracerProvider trace.TracerProvider) HttpMiddlewareResult {
-	propagator := propagation.NewCompositeTextMapPropagator(
-		propagation.Baggage{},
-		propagation.TraceContext{},
-	)
-
 	mw := func(next http.Handler) http.Handler {
 		injectedHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := r.Context()
+			// Allow handlers to record the error response they write, so it can be added to the span
+			ctx := fxhttp.ContextWithErrorRecorder(r.Context())
+			span := trace.SpanFromContext(ctx)
 			if rpcMethod := fxhttp.RPCMethodFromContext(ctx); rpcMethod != "" {
-				trace.SpanFromContext(ctx).SetAttributes(semconv.RPCMethod(rpcMethod))
+				span.SetAttributes(semconv.RPCMethod(rpcMethod))
 			}
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(ctx))
+
+			// Only server errors are span errors: client errors are expected outcomes
+			if e := fxhttp.RecordedError(ctx); e != nil && e.Status >= http.StatusInternalServerError {
+				span.SetAttributes(semconv.ErrorTypeKey.String(e.Type))
+				span.RecordError(e)
+			}
 		})
 
 		return otelhttp.NewHandler(
@@ -244,6 +240,28 @@ func NewHttpMiddleware(tracerProvider trace.TracerProvider) HttpMiddlewareResult
 			Handler: mw,
 			Weight:  20,
 		}}
+}
+
+type HttpClientMiddlewareResult struct {
+	fx.Out
+
+	Middleware *fxhttp.ClientMiddleware `group:"http_client_middleware"`
+}
+
+// NewHttpClientMiddleware traces the requests of the http clients and propagates the trace context to the server
+func NewHttpClientMiddleware(tracerProvider trace.TracerProvider) HttpClientMiddlewareResult {
+	return HttpClientMiddlewareResult{
+		Middleware: &fxhttp.ClientMiddleware{
+			RoundTripper: func(next http.RoundTripper) http.RoundTripper {
+				return otelhttp.NewTransport(
+					next,
+					otelhttp.WithTracerProvider(tracerProvider),
+					otelhttp.WithPropagators(propagator),
+				)
+			},
+			Weight: 20,
+		},
+	}
 }
 
 func httpSpanNameFormatter(_ string, req *http.Request) string {
