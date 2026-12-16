@@ -13,6 +13,7 @@ This package provides 2 modules:
 The module lazily provides the following components:
 
 * A `*http.Server`
+* A `*fxhttp.DrainState`, which reports whether the process is shutting down
 
 You must supply a single `http.Handler` in the system, which will be set as the servers handler.
 This way, the module does not enforce any opinions on how the server mux is constructed.
@@ -21,6 +22,12 @@ The client `Invoke`s `StartHttpServer` explicitly in his system.
 This allows fine grained control over the start and stop order of components that do not share a dependency.
 
 The module will also use `CertficateReloader` in case the configuration specifies TLS options.
+
+When the server stops, it enters draining and keeps serving for `DrainDelay` before it stops accepting
+connections. Use the `*fxhttp.DrainState` to fail readiness checks or stop admitting new work. While draining,
+HTTP/1.x responses carry `Connection: close` so clients reconnect to another instance.
+Set `DrainDelay` to the time your load balancer takes to stop routing traffic, eg the readiness probe period times
+its failure threshold, and keep the stop timeout of the fx app above it.
 
 ## Options
 * WithRPCMethodMapper
@@ -100,3 +107,13 @@ The module provides the following configuration options:
 * `CertFile`: Path to the pem encoded server TLS certificate
 * `KeyFile`: Path to the pem encoded private key of the server TLS certificate
 * `ClientCAFile`: Path to a pem encoded CA cert bundle used to validate clients. No client validation happens if unset.
+* `DrainDelay`: How long the server keeps serving once draining, before it stops accepting connections. Defaults to 0
+
+## Client transport
+Services build their http clients with `NewTransport`, which is based on `http.DefaultTransport` and is also able
+to reach servers listening on a unix domain socket, through urls built with `UnixSocketURL`. Redirects to a socket
+are refused, unless they come from that same socket.
+
+`WrapTransport` installs the middleware of the `http_client_middleware` value group on the transport: the tracing
+and metrics modules lazily provide middleware that trace and count all requests. Inject them with
+`fx.ParamTags(`group:"http_client_middleware"`)`.

@@ -36,6 +36,7 @@ func NewModule(conf TracingConfig) fx.Option {
 			NewClientStatsHandler,
 			NewServerStatsHandler,
 			NewHttpMiddleware,
+			NewHttpClientMiddleware,
 		),
 	)
 }
@@ -239,6 +240,28 @@ func NewHttpMiddleware(tracerProvider trace.TracerProvider) HttpMiddlewareResult
 			Handler: mw,
 			Weight:  20,
 		}}
+}
+
+type HttpClientMiddlewareResult struct {
+	fx.Out
+
+	Middleware *fxhttp.ClientMiddleware `group:"http_client_middleware"`
+}
+
+// NewHttpClientMiddleware traces the requests of the http clients and propagates the trace context to the server
+func NewHttpClientMiddleware(tracerProvider trace.TracerProvider) HttpClientMiddlewareResult {
+	return HttpClientMiddlewareResult{
+		Middleware: &fxhttp.ClientMiddleware{
+			RoundTripper: func(next http.RoundTripper) http.RoundTripper {
+				return otelhttp.NewTransport(
+					next,
+					otelhttp.WithTracerProvider(tracerProvider),
+					otelhttp.WithPropagators(propagator),
+				)
+			},
+			Weight: 20,
+		},
+	}
 }
 
 func httpSpanNameFormatter(_ string, req *http.Request) string {

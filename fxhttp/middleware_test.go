@@ -55,6 +55,29 @@ func TestRequestIDHandler(t *testing.T) {
 	})
 }
 
+func TestDrainHandler(t *testing.T) {
+	serve := func(t *testing.T, drain *DrainState) *httptest.ResponseRecorder {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		DrainHandler(drain)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, newTestRequest(t))
+		return rec
+	}
+
+	t.Run("Should not close connections while running", func(t *testing.T) {
+		require.Equal(t, "", serve(t, NewDrainState()).Header().Get("Connection"))
+	})
+
+	t.Run("Should close connections once draining", func(t *testing.T) {
+		drain := NewDrainState()
+		drain.EnterDraining()
+		require.Equal(t, "close", serve(t, drain).Header().Get("Connection"))
+	})
+
+	t.Run("Should handle a nil drain state", func(t *testing.T) {
+		require.Equal(t, "", serve(t, nil).Header().Get("Connection"))
+	})
+}
+
 func TestIAMIdentityHandler(t *testing.T) {
 	serve := func(t *testing.T, r *http.Request) string {
 		t.Helper()

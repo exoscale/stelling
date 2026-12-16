@@ -94,3 +94,41 @@ func NewHttpMiddleware(reg *prometheus.Registry) (HttpMiddlewareResult, error) {
 		},
 	}, nil
 }
+
+type HttpClientMiddlewareResult struct {
+	fx.Out
+
+	Middleware *fxhttp.ClientMiddleware `group:"http_client_middleware"`
+}
+
+// NewHttpClientMiddleware counts all requests made by the http clients by method and status
+func NewHttpClientMiddleware(reg *prometheus.Registry) (HttpClientMiddlewareResult, error) {
+	inFlight := prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "http_client_inflight_requests",
+		Help: "Number of currently ongoing HTTP client requests",
+	})
+	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "http_client_requests_total",
+		Help: "Total number of completed HTTP client requests",
+	}, []string{"code", "method"})
+	latency := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "http_client_request_seconds",
+		Help:    "Histogram of response latency (seconds) of HTTP client requests",
+		Buckets: metricBuckets,
+	}, []string{"code", "method"})
+	for _, c := range []prometheus.Collector{inFlight, requests, latency} {
+		if err := reg.Register(c); err != nil {
+			return HttpClientMiddlewareResult{}, err
+		}
+	}
+
+	return HttpClientMiddlewareResult{
+		Middleware: &fxhttp.ClientMiddleware{
+			RoundTripper: func(next http.RoundTripper) http.RoundTripper {
+				return promhttp.InstrumentRoundTripperInFlight(inFlight,
+					promhttp.InstrumentRoundTripperCounter(requests, promhttp.InstrumentRoundTripperDuration(latency, next)))
+			},
+			Weight: metricsMiddlewareWeight,
+		},
+	}, nil
+}

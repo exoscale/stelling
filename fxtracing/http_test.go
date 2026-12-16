@@ -51,3 +51,23 @@ func TestHttpMiddlewareRecordedError(t *testing.T) {
 		require.Empty(t, span.Events())
 	})
 }
+
+func TestHttpClientMiddleware(t *testing.T) {
+	tp, sr := newRecordingTracerProvider(t)
+
+	var traceparent string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		traceparent = r.Header.Get("traceparent")
+	}))
+	t.Cleanup(srv.Close)
+
+	client := &http.Client{Transport: fxhttp.WrapTransport(http.DefaultTransport, []*fxhttp.ClientMiddleware{NewHttpClientMiddleware(tp).Middleware})}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, nil)
+	require.NoError(t, err)
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+
+	require.NotEmpty(t, traceparent, "the trace context should be propagated")
+	require.Len(t, sr.Ended(), 1)
+}
