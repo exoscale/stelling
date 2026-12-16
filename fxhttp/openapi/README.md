@@ -162,3 +162,51 @@ The command must import the package declaring the error types, so they are regis
 * 5xx responses are not part of the contract, but are written in the same shape
 * `servers` declares the base path of the surface, eg `- url: /internal`. A surface whose `BasePath` is not
   declared fails at startup
+
+## Code generation
+Each surface lives in its own package, next to its specification, a `cfg.yaml` and a `gen.go`:
+
+```yaml
+# cfg.yaml
+package: public
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+# Specifications referencing components of another one map it to its package
+import-mapping:
+  ../public/api.yaml: github.com/exoscale/my-service/api/public
+```
+
+```go
+// gen.go
+package public
+
+//go:generate go tool apigen -config cfg.yaml api.yaml
+```
+
+`apigen` runs oapi-codegen, at the version stelling pins, with your configuration. It also writes `fields.gen.go`:
+the vocabulary of the parameters and request body fields of the specification, to name them in field errors
+(see the apierror package):
+
+```go
+apierror.FieldOf(public.Fields.Source.Key, apierror.CodeInvalidFormat)               // source.key
+apierror.FieldOf(public.Fields.HistoricalVersions.At(i).Version, apierror.CodeTooLarge) // historical-versions[2].version
+```
+
+A field which appears in several operations is named once.
+
+Pin apigen with `go get -tool github.com/exoscale/stelling/fxhttp/openapi/apigen`, commit the generated code, and
+verify it is up to date in CI, eg with Earthly:
+
+```earthfile
+check-openapi-generated:
+    FROM +source
+    RUN cp -a api /tmp/openapi-current
+    RUN go generate ./api/...
+    RUN diff -ruN /tmp/openapi-current api || { echo "Generated OpenAPI bindings are out of date." >&2; exit 1; }
+```
+
+The strict server only lets handlers return the responses declared in the specification. Return the 4xx
+responses of the specification as typed responses, and an error for anything unexpected: it is written as a 500.
