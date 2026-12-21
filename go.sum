@@ -1,5 +1,7 @@
 cel.dev/cel-go v0.33.4 h1:9hd5BRPQZwj81qOddEXh0WhE1N3shkG3ad89pSqk+iU=
 cel.dev/cel-go v0.33.4/go.mod h1:DnVip7tpJSsgZymwfT+m1tnEVy3ivAjSMXPx12YrMkU=
+cel.dev/cel-go v0.33.5 h1:7zqHeNok/obydVIyRViANjBqRISq527cZQrl/x/IsNk=
+cel.dev/cel-go v0.33.5/go.mod h1:DnVip7tpJSsgZymwfT+m1tnEVy3ivAjSMXPx12YrMkU=
 cel.dev/cel-go/ext/security v0.33.3 h1:CN653ZsUrFE0O3A1Kd3MEKL+1ezlr1gyLcoemHfilWE=
 cel.dev/cel-go/ext/security v0.33.3/go.mod h1:JxpAM6zJOqQQsG8FdcRybBhOl3yrfwLOVrRDlPhZlY8=
 cel.dev/expr v0.27.0 h1:wYJSFWPfKIyTPn3HWzUz6yxRH9TQpIQfUuC3SOYWuYM=
