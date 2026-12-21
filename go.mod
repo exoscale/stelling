@@ -20,7 +20,7 @@ require (
 	go.uber.org/fx v1.24.0
 	go.uber.org/zap v1.28.0
 	google.golang.org/grpc v1.86.0
-	google.golang.org/grpc/examples v0.0.0-20261104142343-cbf30c413099
+	google.golang.org/grpc/examples v0.0.0-20261217174503-80aaccd1c867
 	google.golang.org/protobuf v1.36.12
 	zombiezen.com/go/sqlite v1.4.2
 )
