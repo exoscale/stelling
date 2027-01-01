@@ -160,7 +160,7 @@ github.com/ncruces/go-strftime
 # github.com/oklog/ulid/v2 v2.1.2
 ## explicit; go 1.15
 github.com/oklog/ulid/v2
-# github.com/pandatix/go-abnf v0.5.5
+# github.com/pandatix/go-abnf v0.6.0
 ## explicit; go 1.26.0
 github.com/pandatix/go-abnf
 # github.com/prometheus/client_golang v1.25.0
@@ -389,11 +389,11 @@ golang.org/x/text/secure/bidirule
 golang.org/x/text/transform
 golang.org/x/text/unicode/bidi
 golang.org/x/text/unicode/norm
-# google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006
+# google.golang.org/genproto/googleapis/api v0.0.0-20261221170044-6871568f69e5
 ## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/api/expr/v1alpha1
 google.golang.org/genproto/googleapis/api/httpbody
-# google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006
+# google.golang.org/genproto/googleapis/rpc v0.0.0-20261221170044-6871568f69e5
 ## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/rpc/errdetails
 google.golang.org/genproto/googleapis/rpc/status
@@ -471,7 +471,7 @@ google.golang.org/grpc/stats
 google.golang.org/grpc/status
 google.golang.org/grpc/tap
 google.golang.org/grpc/test/bufconn
-# google.golang.org/grpc/examples v0.0.0-20261104142343-cbf30c413099
+# google.golang.org/grpc/examples v0.0.0-20261229072243-93cbd02ef005
 ## explicit; go 1.26.0
 google.golang.org/grpc/examples/route_guide/routeguide
 # google.golang.org/protobuf v1.36.12
